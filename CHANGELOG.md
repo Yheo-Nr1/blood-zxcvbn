@@ -4,6 +4,12 @@ All notable changes to this package are documented here.
 The format follows Keep a Changelog, and versions follow
 semantic versioning.
 
+## [Unreleased]
+
+- Commit the empty-dependency `package.lock` (and stop
+  gitignoring it) so `blood pkg fetch` works on a fresh
+  checkout without generating a lockfile first.
+
 ## [0.1.1] - 2026-12-29
 
 ### Fixed
