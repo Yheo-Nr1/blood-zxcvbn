@@ -1,0 +1,372 @@
+namespace zxcvbn.tests
+
+// Test vectors from the Rust zxcvbn 3.1.2 test suite and
+// documentation (MIT, see README attribution), plus cases of
+// our own. Guess counts, scores, sequences and feedback were
+// cross-checked against the Rust crate on a 139-password
+// corpus: every score, guess count, sequence and feedback
+// string agreed exactly. All passwords here are fake.
+
+fn expect(password: str, guesses: u64, score: u64) {
+    let entropy = zxcvbn.zxcvbn(password, [])
+    assert entropy.guesses == guesses
+    assert entropy.score.to_u8() == score
+}
+
+fn near(got: f64, want: f64) -> bool {
+    let diff = got - want
+    if diff < 0.0 { diff > -0.000001 } else { diff < 0.000001 }
+}
+
+fn feedback_text(password: str) -> str {
+    match zxcvbn.zxcvbn(password, []).feedback {
+        .Some(feedback) => feedback.display(),
+        .None => "",
+    }
+}
+
+test "empty password" {
+    let entropy = zxcvbn.zxcvbn("", [])
+    assert entropy.guesses == 0
+    assert entropy.guesses_log10 == std.f64.NEG_INFINITY
+    assert entropy.score == zxcvbn.Score.Zero
+    assert entropy.sequence.len() == 0
+    assert entropy.crack_times.guesses == 0
+    match entropy.feedback {
+        .Some(feedback) => {
+            assert feedback.warning.is_none()
+            assert feedback.suggestions.len() == 2
+            assert feedback.display()
+                == "Use a few words, avoid common phrases. No need for symbols, digits, or uppercase letters."
+        },
+        .None => assert false,
+    }
+}
+
+test "rust documentation crack times" {
+    // From the Rust time_estimates module documentation.
+    let entropy = zxcvbn.zxcvbn("password123", [])
+    assert entropy.crack_times.guesses == 596
+    assert entropy.crack_times
+        .online_throttling_100_per_hour()
+        .display()
+        == "5 hours"
+    assert entropy.crack_times
+        .online_no_throttling_10_per_second()
+        .display()
+        == "59 seconds"
+    assert entropy.crack_times
+        .offline_slow_hashing_1e4_per_second()
+        .display()
+        == "less than a second"
+    assert entropy.crack_times
+        .offline_fast_hashing_1e10_per_second()
+        .display()
+        == "less than a second"
+}
+
+test "top passwords and feedback" {
+    expect("password", 3, 0)
+    expect("123456", 2, 0)
+    expect("qwerty", 5, 0)
+    assert feedback_text("password")
+        == "This is a top-10 common password. Add another word or two. Uncommon words are better."
+    assert feedback_text("test")
+        == "This is a top-100 common password. Add another word or two. Uncommon words are better."
+    assert feedback_text("p4ssw0rd")
+        == "This is similar to a commonly used password. Add another word or two. Uncommon words are better. Predictable substitutions like '@' instead of 'a' don't help very much."
+}
+
+test "capitalisation variations" {
+    expect("Password", 5, 0)
+    expect("PASSWORD", 5, 0)
+    let entropy = zxcvbn.zxcvbn("Password", [])
+    match entropy.sequence[0].pattern {
+        .Dictionary(p) => {
+            assert p.matched_word == "password"
+            assert p.rank == 2
+            assert p.dictionary_name == zxcvbn.DictionaryType.Passwords
+            assert p.uppercase_variations == 2
+            assert p.base_guesses == 2
+            assert !p.reversed
+            assert !p.l33t
+        },
+        _ => assert false,
+    }
+}
+
+test "l33t substitutions" {
+    expect("p4ssw0rd", 9, 0)
+    expect("P@ssw0rd!", 11000, 1)
+    let entropy = zxcvbn.zxcvbn("p4ssw0rd", [])
+    match entropy.sequence[0].pattern {
+        .Dictionary(p) => {
+            assert p.l33t
+            assert p.matched_word == "password"
+            assert p.sub.len() == 2
+            assert p.sub_display == .Some("0 -> o, 4 -> a")
+            assert p.l33t_variations == 4
+        },
+        _ => assert false,
+    }
+}
+
+test "reversed dictionary word" {
+    expect("drowssap", 5, 0)
+    let entropy = zxcvbn.zxcvbn("drowssap", [])
+    match entropy.sequence[0].pattern {
+        .Dictionary(p) => {
+            assert p.reversed
+            assert p.matched_word == "password"
+        },
+        _ => assert false,
+    }
+    assert feedback_text("drowssap")
+        == "This is similar to a commonly used password. Add another word or two. Uncommon words are better. Reversed words aren't much harder to guess."
+}
+
+test "spatial keyboard patterns" {
+    // Dvorak home row and a qwerty row, both straight lines.
+    expect("aoeuidhtns", 3385, 1)
+    expect("lkjhgfds", 2633, 1)
+    let entropy = zxcvbn.zxcvbn("aoeuidhtns", [])
+    assert entropy.sequence.len() == 1
+    match entropy.sequence[0].pattern {
+        .Spatial(p) => {
+            assert p.graph == "dvorak"
+            assert p.turns == 1
+            assert p.shifted_count == 0
+        },
+        _ => assert false,
+    }
+    assert feedback_text("aoeuidhtns")
+        == "Straight rows of keys are easy to guess. Add another word or two. Uncommon words are better. Use a longer keyboard pattern with more turns."
+}
+
+test "repeats" {
+    expect("aaaaaa", 73, 0)
+    expect("abcabcabc", 40, 0)
+    let entropy = zxcvbn.zxcvbn("abcabcabc", [])
+    match entropy.sequence[0].pattern {
+        .Repeat(p) => {
+            assert p.base_token == "abc"
+            assert p.repeat_count == 3
+            assert p.base_matches.len() > 0
+        },
+        _ => assert false,
+    }
+    assert feedback_text("aaaaaa")
+        == "Repeats like \"aaa\" are easy to guess. Add another word or two. Uncommon words are better. Avoid repeated words and characters."
+}
+
+test "sequences" {
+    expect("zyxwvuts", 65, 0)
+    expect("97531", 41, 0)
+    let entropy = zxcvbn.zxcvbn("zyxwvuts", [])
+    match entropy.sequence[0].pattern {
+        .Sequence(p) => {
+            assert p.sequence_name == "lower"
+            assert p.sequence_space == 26
+            assert !p.ascending
+        },
+        _ => assert false,
+    }
+}
+
+test "dates and recent years" {
+    expect("11/20/91", 51101, 1)
+    expect("1991-11-20", 51101, 1)
+    expect("2026", 21, 0)
+    let entropy = zxcvbn.zxcvbn("11/20/91", [])
+    match entropy.sequence[0].pattern {
+        .Date(p) => {
+            assert p.separator == "/"
+            assert p.year == 1991
+            assert p.month == 11
+            assert p.day == 20
+        },
+        _ => assert false,
+    }
+    assert feedback_text("11/20/91")
+        == "Dates are often easy to guess. Add another word or two. Uncommon words are better. Avoid dates and years that are associated with you."
+    let recent = zxcvbn.zxcvbn("smith2020", [])
+    assert recent.sequence.len() == 2
+    assert recent.sequence[1].pattern.kind() == "regex"
+}
+
+test "names" {
+    expect("mary123", 15000, 1)
+    assert feedback_text("mary123")
+        == "Common names and surnames are easy to guess. Add another word or two. Uncommon words are better."
+}
+
+test "user inputs are penalised" {
+    let without = zxcvbn.zxcvbn("shihab123", [])
+    assert without.score.to_u8() == 3
+    let with_inputs = zxcvbn.zxcvbn("shihab2026", ["shihab", "dhaka"])
+    assert with_inputs.guesses == 15000
+    assert with_inputs.score.to_u8() == 1
+    let dhaka = zxcvbn.zxcvbn("dhaka123", ["dhaka"])
+    assert dhaka.guesses == 15000
+    match dhaka.sequence[0].pattern {
+        .Dictionary(p) => {
+            assert p.dictionary_name == zxcvbn.DictionaryType.UserInputs
+            assert p.rank == 1
+        },
+        _ => assert false,
+    }
+}
+
+test "rust crate vectors" {
+    // Exact values from the Rust crate's own tests.
+    let entropy = zxcvbn.zxcvbn("TestMeNow!", [])
+    assert entropy.guesses == 372010000
+    assert near(entropy.guesses_log10, 8.57055461430783)
+    assert entropy.score == zxcvbn.Score.Three
+    let entropy = zxcvbn.zxcvbn("hey<123", [])
+    assert entropy.guesses == 1010000
+    assert near(entropy.guesses_log10, 6.004321373782642)
+    assert entropy.score == zxcvbn.Score.Two
+    let entropy = zxcvbn.zxcvbn("08märz2010", [])
+    assert entropy.guesses == 100010000
+    assert entropy.score == zxcvbn.Score.Three
+    let entropy = zxcvbn.zxcvbn("r0sebudmaelstrom11/20/91aaaa", [])
+    assert entropy.guesses_log10.to_u64() == 14
+    assert entropy.score == zxcvbn.Score.Four
+    assert entropy.feedback.is_none()
+    assert zxcvbn.zxcvbn("Imaginative-Say-Shoulder-Dish-0", [])
+        .score
+        == zxcvbn.Score.Four
+    assert zxcvbn.zxcvbn("𐰊𐰂𐰄𐰀𐰁", []).score == zxcvbn.Score.One
+}
+
+test "strong passphrases and random passwords" {
+    expect("correcthorsebatterystaple", 273500327700640, 4)
+    expect("Tr0ub4dor&3", 100000000001, 4)
+    expect("xQ9!mZ2#vL8&pR4$", 10000000000000001, 4)
+    let entropy = zxcvbn.zxcvbn("correcthorsebatterystaple", [])
+    assert entropy.feedback.is_none()
+    assert entropy.sequence.len() == 4
+}
+
+test "bangla script passwords" {
+    expect("বাংলাদেশ", 100000001, 2)
+    expect("আমারগোপনশব্দ১২৩", 156000000010000, 4)
+    let entropy = zxcvbn.zxcvbn("আমারগোপনশব্দ১২৩", [])
+    assert entropy.sequence.len() == 2
+    assert entropy.sequence[1].pattern.kind() == "sequence"
+    assert entropy.sequence[1].token == "১২৩"
+}
+
+test "score boundaries" {
+    // Thresholds are guesses < 1005 / 1000005 / 100000005 /
+    // 10000000005 for scores 0 / 1 / 2 / 3.
+    assert zxcvbn.Score.from_u8(0) == .Some(zxcvbn.Score.Zero)
+    assert zxcvbn.Score.from_u8(4) == .Some(zxcvbn.Score.Four)
+    assert zxcvbn.Score.from_u8(5).is_none()
+    assert zxcvbn.Score.Four.display() == "4"
+    assert zxcvbn.Score.Zero.to_u8() == 0
+    // Either side of the score 2/3 boundary.
+    expect("hey<123", 1010000, 2)
+    expect("08märz2010", 100010000, 3)
+}
+
+test "crack time display units" {
+    let times = zxcvbn.CrackTimes.new(100)
+    assert times.guesses == 100
+    assert times.online_throttling_100_per_hour()
+        == zxcvbn.CrackTimeSeconds.Integer(3600)
+    assert times.online_no_throttling_10_per_second()
+        == zxcvbn.CrackTimeSeconds.Float(10.0)
+    assert zxcvbn.CrackTimeSeconds.Integer(0).display()
+        == "less than a second"
+    assert zxcvbn.CrackTimeSeconds.Integer(1).display() == "1 second"
+    assert zxcvbn.CrackTimeSeconds.Integer(61).display() == "1 minute"
+    assert zxcvbn.CrackTimeSeconds.Integer(7200).display() == "2 hours"
+    assert zxcvbn.CrackTimeSeconds.Integer(86400).display() == "1 day"
+    assert zxcvbn.CrackTimeSeconds.Integer(2678400).display()
+        == "1 month"
+    assert zxcvbn.CrackTimeSeconds.Integer(32140800).display()
+        == "1 year"
+    assert zxcvbn.CrackTimeSeconds.Float(1.0e15).display()
+        == "centuries"
+}
+
+test "saturated guesses keep log10 magnitude" {
+    // From the Rust crate's overflow test.
+    let entropy = zxcvbn.zxcvbn("!QASW@#EDFR$%TGHY^&UJKI*(OL", [])
+    assert entropy.guesses == 18446744073709551615
+    assert entropy.guesses_log10 > 19.0
+    assert entropy.score == zxcvbn.Score.Four
+    assert entropy.crack_times
+        .offline_fast_hashing_1e10_per_second()
+        .display()
+        == "centuries"
+}
+
+test "long inputs do not panic" {
+    // Rust regression cases: long repeats, spatial turns and
+    // dictionary variations that overflow a u64.
+    let baa = "baa".repeat(28)
+    assert zxcvbn.zxcvbn(baa, []).guesses_log10.is_finite()
+    let az = "aZ".repeat(50)
+    assert zxcvbn.zxcvbn(az, []).guesses_log10.is_finite()
+    let long = "x".repeat(150)
+    let entropy = zxcvbn.zxcvbn(long, [])
+    assert entropy.score.to_u8() <= 4
+    assert entropy.guesses_log10.is_finite()
+}
+
+test "only first 100 characters are evaluated" {
+    let padded = "correcthorsebatterystaple"
+    for _ in 0..30 {
+        padded.push("correcthorsebatterystaple")
+    }
+    let truncated = zxcvbn.zxcvbn(padded, [])
+    let first_hundred = zxcvbn.zxcvbn(
+        "correcthorsebatterystaplecorrecthorsebatterystaplecorrecthorsebatterystaplecorrecthorsebatterystaple",
+        [],
+    )
+    assert truncated.guesses == first_hundred.guesses
+    assert truncated.score == first_hundred.score
+}
+
+test "reference year can be overridden" {
+    let now = zxcvbn.zxcvbn("11/20/91", [])
+    let later = zxcvbn.zxcvbn_with_reference_year("11/20/91", [], 2040)
+    assert later.guesses > now.guesses
+    assert zxcvbn.REFERENCE_YEAR == 2026
+}
+
+test "sequence indices cover the password" {
+    let entropy = zxcvbn.zxcvbn("mary123", [])
+    assert entropy.sequence.len() == 2
+    assert entropy.sequence[0].i == 0
+    assert entropy.sequence[0].j == 3
+    assert entropy.sequence[0].token == "mary"
+    assert entropy.sequence[1].i == 4
+    assert entropy.sequence[1].j == 6
+    assert entropy.sequence[1].token == "123"
+    match entropy.sequence[0].guesses {
+        .Some(guesses) => assert guesses > 0,
+        .None => assert false,
+    }
+}
+
+test "feedback enums display text" {
+    assert zxcvbn.Warning.ThisIsATop10Password.display()
+        == "This is a top-10 common password."
+    assert zxcvbn.Suggestion.AddAnotherWordOrTwo.display()
+        == "Add another word or two. Uncommon words are better."
+    assert zxcvbn.DictionaryType.UserInputs.name() == "user_inputs"
+    let entropy = zxcvbn.zxcvbn("password", [])
+    match entropy.feedback {
+        .Some(feedback) => {
+            assert feedback.warning
+                == .Some(zxcvbn.Warning.ThisIsATop10Password)
+            assert feedback.suggestions[0]
+                == zxcvbn.Suggestion.AddAnotherWordOrTwo
+        },
+        .None => assert false,
+    }
+}

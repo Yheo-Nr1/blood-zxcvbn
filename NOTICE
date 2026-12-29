@@ -1,0 +1,27 @@
+zxcvbn for Blood — attribution
+==============================
+
+This package is a Blood port of the Rust crate `zxcvbn`
+version 3.1.2 (https://crates.io/crates/zxcvbn), which is
+itself a port of Dropbox's zxcvbn password strength
+estimator (https://github.com/dropbox/zxcvbn).
+
+The Rust crate is MIT licensed:
+
+    Copyright (c) Joshua Holmer
+
+The original Dropbox zxcvbn is MIT licensed:
+
+    Copyright (c) Dan Wheeler and Dropbox, Inc.
+
+The frequency dictionaries (common passwords, English
+Wikipedia words, names, surnames, US TV and film terms) and
+the keyboard adjacency graphs (qwerty, dvorak, keypad, mac
+keypad) in src/tables.blood are derived from the Rust
+crate's data files, which derive from Dropbox zxcvbn's data.
+The scoring model, matchers, feedback strings, score
+thresholds and crack-time rates follow the same sources.
+
+This Blood implementation was written for the Rust to Blood
+series and is MIT licensed; see LICENSE. The full MIT text
+applies to the upstream works above as well.
