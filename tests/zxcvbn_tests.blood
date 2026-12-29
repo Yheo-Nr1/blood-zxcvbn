@@ -370,3 +370,43 @@ test "feedback enums display text" {
         .None => assert false,
     }
 }
+
+test "feedback capitalisation suggestions match upstream" {
+    // Leading capital only: capitalisation suggestion.
+    assert feedback_text("Password")
+        == "This is a top-10 common password. Add another word or two. Uncommon words are better. Capitalization doesn't help very much."
+    // All uppercase: all-uppercase suggestion, not the
+    // capitalisation one (upstream START_UPPER requires no
+    // other uppercase letter).
+    assert feedback_text("PASSWORD")
+        == "This is a top-10 common password. Add another word or two. Uncommon words are better. All-uppercase is almost as easy to guess as all-lowercase."
+    // All uppercase with symbols/digits still counts as
+    // all-uppercase upstream (no lowercase letters). This
+    // token is itself a common-password dictionary entry.
+    assert feedback_text("P@SSW0RD")
+        == "This is a very common password. Add another word or two. Uncommon words are better. All-uppercase is almost as easy to guess as all-lowercase."
+    // Leading capital plus another uppercase letter and
+    // lowercase letters: neither suggestion.
+    assert feedback_text("PaSSword")
+        == "This is a top-10 common password. Add another word or two. Uncommon words are better."
+}
+
+test "feedback display joins without trailing space" {
+    let warning_only = zxcvbn.Feedback {
+        warning: .Some(zxcvbn.Warning.ThisIsATop10Password),
+        suggestions: [],
+    }
+    assert warning_only.display()
+        == "This is a top-10 common password."
+    let empty = zxcvbn.Feedback {
+        warning: .None,
+        suggestions: [],
+    }
+    assert empty.display() == ""
+    let suggestion_only = zxcvbn.Feedback {
+        warning: .None,
+        suggestions: [.AddAnotherWordOrTwo],
+    }
+    assert suggestion_only.display()
+        == "Add another word or two. Uncommon words are better."
+}

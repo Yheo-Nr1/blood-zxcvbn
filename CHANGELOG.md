@@ -4,6 +4,28 @@ All notable changes to this package are documented here.
 The format follows Keep a Changelog, and versions follow
 semantic versioning.
 
+## [0.1.1] - 2026-12-29
+
+### Fixed
+
+- CI: `blood pkg fetch` failed on a fresh checkout because
+  `package.lock` is gitignored and did not exist, so CI
+  never reached check/lint/test. CI now runs
+  `blood pkg lock` before `blood pkg fetch`.
+- Feedback capitalisation suggestions now match upstream:
+  an all-uppercase dictionary token (for example
+  `PASSWORD`, or `P@SSW0RD` with l33t) gets the
+  all-uppercase suggestion instead of the capitalisation
+  one, and a token with a leading capital plus another
+  uppercase letter gets neither. Previously any token
+  starting with an uppercase letter got the capitalisation
+  suggestion and the all-uppercase branch was unreachable.
+- `Feedback.display()` no longer leaves a trailing space
+  when a warning has no suggestions.
+- Docs: SKILL.md install instructions updated for the
+  published package; removed claims of a star gate that
+  does not exist on this repository.
+
 ## [0.1.0] - 2026-12-29
 
 ### Added

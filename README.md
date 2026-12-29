@@ -20,7 +20,7 @@ time, to grow the Blood ecosystem. Pilot #7 of 10.
 ## Install
 
 ```sh
-blood pkg add github:Zul-Qarnain/blood-zxcvbn@v0.1.0 --name zxcvbn
+blood pkg add github:Zul-Qarnain/blood-zxcvbn@v0.1.1 --name zxcvbn
 blood pkg lock
 ```
 
@@ -125,7 +125,7 @@ Rust crate; see NOTICE for attribution.
 
 - `blood check` — ok
 - `blood lint` — 0 findings
-- `blood test` — 23 tests, all passing, built from
+- `blood test` — 25 tests, all passing, built from
   Rust/Dropbox test vectors (weak and strong passwords,
   l33t, reversed words, spatial rows, repeats, sequences,
   dates, user-input penalty, empty input, Bangla-script
@@ -185,4 +185,4 @@ This Blood implementation is MIT licensed; see LICENSE.
 
 ## Contributing
 
-Star first, please — see CONTRIBUTING.md.
+Contributions are welcome — see CONTRIBUTING.md.

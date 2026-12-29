@@ -356,12 +356,11 @@ pub fn Feedback.display(feedback: Feedback) -> str {
     match feedback.warning {
         .Some(warning) => {
             out.push(warning.display())
-            out.push(" ")
         },
         .None => {},
     }
     for i in 0..feedback.suggestions.len() {
-        if i > 0 { out.push(" ") }
+        if out.len() > 0 { out.push(" ") }
         out.push(feedback.suggestions[i].display())
     }
     out
@@ -2494,11 +2493,27 @@ fn dictionary_feedback(
     if token_cps.len() == 0 {
         return Feedback { warning: .None, suggestions: [] }
     }
-    let all_upper = true
+    // Upstream START_UPPER (^[A-Z][^A-Z]+$): a single leading
+    // capital and no other uppercase letter. ALL_UPPER
+    // (^[^a-z]+$ with a case change): no lowercase letter and
+    // at least one uppercase letter, so "PASSWORD" and
+    // "P@SSW0RD" get the all-uppercase suggestion, not the
+    // capitalisation one.
+    let rest_has_upper = false
+    let has_lower = false
+    let has_upper = false
     for i in 0..token_cps.len() {
-        if !is_upper_cp(token_cps[i]) { all_upper = false }
+        if is_lower_cp(token_cps[i]) { has_lower = true }
+        if is_upper_cp(token_cps[i]) {
+            has_upper = true
+            if i > 0 { rest_has_upper = true }
+        }
     }
-    if is_upper_cp(token_cps[0]) {
+    let start_upper = token_cps.len() >= 2
+        && is_upper_cp(token_cps[0])
+        && !rest_has_upper
+    let all_upper = has_upper && !has_lower
+    if start_upper {
         suggestions.push(.CapitalizationDoesntHelpVeryMuch)
     } else if all_upper {
         suggestions.push(

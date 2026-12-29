@@ -8,22 +8,29 @@ description: Estimate password strength in Blood with the zxcvbn package (guesse
 Blood port of the Rust zxcvbn 3.1.2 crate (itself a port of
 Dropbox's zxcvbn). Pins Blood `0.0.26`, declares `caps: []`
 — no host capabilities, no network, no clock. Repository:
-Zul-Qarnain/blood-zxcvbn (star it before opening a pull
-request; the star gate blocks merges from accounts that
-have not starred).
+Zul-Qarnain/blood-zxcvbn.
 
 ## Install
 
-Once published on blood.supply, in `package.blood`:
+```sh
+blood pkg add github:Zul-Qarnain/blood-zxcvbn@v0.1.1 --name zxcvbn
+blood pkg lock
+```
+
+Or from the blood.supply registry (`zul-qarnain/zxcvbn`):
+
+```sh
+blood pkg add zul-qarnain/zxcvbn
+blood pkg lock
+```
+
+In `package.blood`:
 
 ```blood
 deps: [
     Dep { name: "zxcvbn", source: .Blood, caps: [] }
 ]
 ```
-
-Until then use a workspace path dependency on a local
-checkout.
 
 ## API
 

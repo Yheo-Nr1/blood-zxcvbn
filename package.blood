@@ -1,7 +1,7 @@
 /// Password strength estimation for Blood: score 0-4, guess counts, crack-time estimates and verbal feedback, ported from the Rust zxcvbn crate (Dropbox's zxcvbn algorithm). Pure Blood, no capabilities.
 Package {
     name: "zxcvbn"
-    version: "0.1.0"
+    version: "0.1.1"
     caps: []
     toolchain: "0.0.26"
 }
