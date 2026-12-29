@@ -17,6 +17,22 @@ This package is part of the **Rust to Blood** series:
 faithful Blood ports of well-known Rust crates, one at a
 time, to grow the Blood ecosystem. Pilot #7 of 10.
 
+## Install
+
+```sh
+blood pkg add github:Zul-Qarnain/blood-zxcvbn@v0.1.0 --name zxcvbn
+blood pkg lock
+```
+
+Or from the [blood.supply registry](https://blood.supply/registry/#/zul-qarnain/zxcvbn):
+
+```sh
+blood pkg add zul-qarnain/zxcvbn
+blood pkg lock
+```
+
+No caps or grants lines are needed: this package asks for nothing.
+
 ## Usage
 
 In `package.blood`:
